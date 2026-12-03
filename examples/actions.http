@@ -1,0 +1,65 @@
+@base = http://127.0.0.1:19508
+
+GET {{base}}/health
+
+###
+
+GET {{base}}/v1/actions
+
+###
+
+POST {{base}}/v1/actions/publish-bundle
+Content-Type: application/json
+
+{
+  "item_id": "slow-orbit-pack",
+  "spec": {
+    "games": [
+      {
+        "game": "rail-moss",
+        "platforms": [
+          "linux"
+        ],
+        "themes": [
+          "craft"
+        ],
+        "age": 7,
+        "size_mb": 300
+      },
+      {
+        "game": "winter-moon",
+        "platforms": [
+          "linux"
+        ],
+        "themes": [
+          "puzzle"
+        ],
+        "age": 10,
+        "size_mb": 450
+      },
+      {
+        "game": "marsh-cairn",
+        "platforms": [
+          "windows"
+        ],
+        "themes": [
+          "puzzle"
+        ],
+        "age": 12,
+        "size_mb": 150
+      }
+    ],
+    "channels": [
+      "direct"
+    ],
+    "available": [
+      "2026-12-03T10:00:00Z",
+      "2026-12-07T10:00:00Z"
+    ],
+    "access": "public",
+    "price": 250
+  },
+  "market": "summer-sale",
+  "revision": 1,
+  "capacity": 2
+}
