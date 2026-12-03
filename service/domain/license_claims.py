@@ -4,6 +4,7 @@ import json
 from ..codec import encode
 from ..errors import ServiceError
 from . import bundle_catalog as supply, player_profiles as profiles, install_plans as ranking
+from . import play_feedback as feedback
 from .validation import instant, integer, token
 
 
@@ -70,6 +71,10 @@ def live_versions(db, selection, candidate, audience, now):
         raise ServiceError(409, "eligibility_changed", "Candidate is no longer eligible")
     proposed = candidate.get("details", candidate.get("decision_details", {}))
     ranking.require_retained_details(proposed, assessment["details"], now)
+    if feedback.combination_blocked(db, item["item_id"], item["revision"],
+                                    assessment["details"]["install"], now):
+        raise ServiceError(409, "combination_blocked",
+                           "An install failure was reported for this combination")
     return request, item
 
 

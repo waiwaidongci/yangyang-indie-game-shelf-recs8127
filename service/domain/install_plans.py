@@ -139,13 +139,51 @@ def evaluate(db, request, now):
         if isinstance(assessment, str):
             exclusions[assessment] += 1
             continue
+        install = assessment["details"]["install"]
+        if feedback.combination_blocked(db, item["item_id"], item["revision"], install, now):
+            exclusions["installation_failed"] += 1
+            continue
         components = assessment["components"]
-        components["operating_history"] = feedback.adjustment(db, item, now)
+        components["operating_history"] = feedback.adjustment(db, item, now, install)
         candidates.append({"item_id": item["item_id"], "item_revision": item["revision"],
                            "score": sum(components.values()), "remaining": remaining,
                            "components": components, "details": assessment["details"]})
     candidates.sort(key=lambda candidate: (-candidate["score"], candidate["item_id"]))
     return candidates, dict(exclusions)
+
+
+EXPLORATION_RATE = 0.1
+
+
+def exploration_draw(seed):
+    """Deterministic 90/10 lottery so retrying one list issuance never redraws."""
+    digest = payload_hash(["shelf-exploration", seed])
+    return int(digest[:16], 16) / 16**16, int(digest[16:32], 16)
+
+
+def claimed_combinations(db, item_id, revision):
+    rows = db.execute(
+        "SELECT decision_details FROM license_claims_ledger "
+        "WHERE item_id=? AND item_revision=? AND state='committed'",
+        (item_id, revision),
+    )
+    return {feedback.combination_key(json.loads(row["decision_details"]).get("install"))
+            for row in rows}
+
+
+def explore(db, candidates, seed):
+    """Nine in ten lists lead with the best score; one in ten tries an unclaimed combination."""
+    roll, spin = exploration_draw(seed)
+    if roll >= EXPLORATION_RATE:
+        return candidates
+    unclaimed = [candidate for candidate in candidates
+                 if feedback.combination_key(candidate["details"]["install"])
+                 not in claimed_combinations(db, candidate["item_id"], candidate["item_revision"])]
+    if not unclaimed:
+        return candidates
+    pick = unclaimed[spin % len(unclaimed)]
+    rest = [candidate for candidate in candidates if candidate is not pick]
+    return [{**pick, "explored": True}, *rest]
 
 
 def read(db, data):
@@ -190,7 +228,7 @@ def issue(db, data):
         raise ServiceError(409, "stale_request", "Refresh the player profile first")
     candidates, exclusions = evaluate(db, request, now)
     expiry = min(now + 300, request["valid_until"])
-    candidates = candidates[:limit]
+    candidates = explore(db, candidates, identity)[:limit]
     db.execute("INSERT INTO install_plans_decisions VALUES(?,?,?,?,?,?,?,?,?)",
                (identity, request_id, request["revision"], audience, now, expiry,
                 encode(candidates), encode(exclusions), criteria_key))
